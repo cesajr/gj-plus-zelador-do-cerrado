@@ -46,6 +46,9 @@ public class RedomaLimiteTerreno : MonoBehaviour
     [SerializeField] private string nomeLayerColisao = "Ignore Raycast";
 
     [Header("Fade Visual por Proximidade (URP)")]
+    [Tooltip("Exibe a malha da redoma. As paredes físicas continuam ativas com o visual desligado.")]
+    [SerializeField] private bool exibirRedomaVisual = false;
+
     [Tooltip("Fica quase invisível no interior do mapa e ganha opacidade perto de qualquer uma das 4 paredes.")]
     [SerializeField] private bool usarFadePorProximidade = true;
 
@@ -93,7 +96,7 @@ public class RedomaLimiteTerreno : MonoBehaviour
 
     private void Update()
     {
-        if (!usarFadePorProximidade || redomaVisual == null || playerTransform == null) return;
+        if (!exibirRedomaVisual || !usarFadePorProximidade || redomaVisual == null || playerTransform == null) return;
 
         float meiaLargura = _larguraUtil * 0.5f;
         float meioComprimento = _comprimentoUtil * 0.5f;
@@ -142,6 +145,7 @@ public class RedomaLimiteTerreno : MonoBehaviour
     private void ConfigurarMalhaVisual()
     {
         if (redomaVisual == null) return;
+        redomaVisual.enabled = exibirRedomaVisual;
 
         // O Cube padrão da Unity mede 1x1x1, então a escala corresponde exatamente aos metros finais
         redomaVisual.transform.position = _centroCaixa;

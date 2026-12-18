@@ -151,9 +151,7 @@ public class ControladorMenuPausa : MonoBehaviour
 
         if (sliderSensibilidade != null)
         {
-            sliderSensibilidade.minValue = GameSettings.SENSIBILIDADE_MIN;
-            sliderSensibilidade.maxValue = GameSettings.SENSIBILIDADE_MAX;
-            sliderSensibilidade.SetValueWithoutNotify(GameSettings.SensibilidadeMouse);
+            GameSettings.ConfigurarSliderSensibilidade(sliderSensibilidade);
         }
     }
 

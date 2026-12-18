@@ -3084,7 +3084,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 429c7c3b0d83e0c4c9b1206ecd82e1d8, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerHealth
-  vidaMaxima: 10
+  vidaMaxima: 100
   tempoInvulnerabilidade: 0.35
   vidaAtual: 10
   pontoRespawnOpcional: {fileID: 0}
