@@ -19,6 +19,7 @@ public class ColetavelPurificador : MonoBehaviour
     [Header("Interação")]
     [Tooltip("Desmarcado = pega automaticamente ao encostar. Marcado = exige apertar a tecla E.")]
     [SerializeField] private bool exigirTeclaE = false;
+    [Min(0.5f)] [SerializeField] private float raioColeta = 3f;
 
     [Header("Animação de Destaque no Cenário")]
     [Tooltip("Arraste o filho Visual_Arma para girar/flutuar sem mover o Trigger.")]
@@ -37,9 +38,14 @@ public class ColetavelPurificador : MonoBehaviour
     private PlayerPurifierUnlock _playerNoAlcance;
     private bool _coletado;
 
+    public bool JogadorNoAlcance => !_coletado && _playerNoAlcance != null;
+
     private void Awake()
     {
         GetComponent<Collider>().isTrigger = true;
+        if (TryGetComponent<SphereCollider>(out var esfera))
+            esfera.radius = raioColeta / Mathf.Max(0.001f,
+                Mathf.Max(Mathf.Abs(transform.lossyScale.x), Mathf.Abs(transform.lossyScale.y), Mathf.Abs(transform.lossyScale.z)));
 
         if (visualParaAnimar == null)
             visualParaAnimar = transform;
@@ -49,7 +55,7 @@ public class ColetavelPurificador : MonoBehaviour
 
     private void Update()
     {
-        if (_coletado)
+        if (_coletado || Time.timeScale <= 0f)
             return;
 
         AnimarVisual();
@@ -126,6 +132,6 @@ public class ColetavelPurificador : MonoBehaviour
     private void OnDrawGizmos()
     {
         Gizmos.color = new Color(0.2f, 0.95f, 1f, 0.7f);
-        Gizmos.DrawWireSphere(transform.position + Vector3.up * 0.5f, 1.2f);
+        Gizmos.DrawWireSphere(transform.position, raioColeta);
     }
 }

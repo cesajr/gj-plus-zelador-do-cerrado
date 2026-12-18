@@ -47,7 +47,28 @@ public class PlayerPurifierUnlock : MonoBehaviour
 
     private void Start()
     {
+        AtualizarSensibilidadeSemArma();
         OnEstadoAlterado?.Invoke(PossuiPurificador);
+    }
+
+    private void OnEnable()
+    {
+        GameSettings.OnConfiguracoesAlteradas += AtualizarSensibilidadeSemArma;
+    }
+
+    private void OnDisable()
+    {
+        GameSettings.OnConfiguracoesAlteradas -= AtualizarSensibilidadeSemArma;
+    }
+
+    private void AtualizarSensibilidadeSemArma()
+    {
+        // Após a coleta, AimCameraController aplica também o multiplicador da mira.
+        if (PossuiPurificador) return;
+        GameSettings.GarantirCarregado();
+        var controlador = GetComponent<StarterAssets.ThirdPersonController>();
+        if (controlador != null)
+            controlador.Sensitivity = GameSettings.SensibilidadeMouse;
     }
 
     /// <summary>

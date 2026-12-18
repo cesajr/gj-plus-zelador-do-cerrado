@@ -107,7 +107,7 @@ public class PurifierEmitter : MonoBehaviour
     public event Action<IPurifiable, Vector3> OnPurifyingTarget;
 
     private readonly RaycastHit[] _aimHits = new RaycastHit[16];
-    private readonly RaycastHit[] _beamHits = new RaycastHit[16];
+    private readonly RaycastHit[] _beamHits = new RaycastHit[64];
     private readonly List<Renderer> _weaponRenderers = new List<Renderer>();
 
     private InputAction _runtimePurifyAction;
@@ -125,6 +125,8 @@ public class PurifierEmitter : MonoBehaviour
 
     private bool _initialized;
     private bool _particlesConfigured;
+    private float _sprayDistance;
+    private const float SpraySpeed = 32f;
 
     private bool IsInFirstPerson => _perspectiveSwitcher != null && _perspectiveSwitcher.IsFirstPerson;
     private bool HasPurifier => _purifierUnlock == null || _purifierUnlock.PossuiPurificador;
@@ -295,6 +297,53 @@ public class PurifierEmitter : MonoBehaviour
         }
 
         _particlesConfigured = true;
+
+        // Emite na boca do cano, não espalhado pelo volume de um cone comprido.
+        var sprayMain = purifierParticles.main;
+        sprayMain.startSpeed = SpraySpeed;
+        sprayMain.startLifetime = purifyRange / SpraySpeed;
+        sprayMain.startSize3D = false;
+        sprayMain.startSize = new ParticleSystem.MinMaxCurve(0.12f, 0.18f);
+        sprayMain.startColor = new Color(0.55f, 0.88f, 1f, 0.95f);
+        sprayMain.scalingMode = ParticleSystemScalingMode.Shape;
+        sprayMain.gravityModifier = 0f;
+        // A curva herdada nascia em zero e quase apagava as gotas menores.
+        var spraySize = purifierParticles.sizeOverLifetime;
+        spraySize.enabled = true;
+        spraySize.size = new ParticleSystem.MinMaxCurve(1f,
+            new AnimationCurve(new Keyframe(0f, 0.8f), new Keyframe(0.7f, 1f), new Keyframe(1f, 0.4f)));
+        var sprayColor = purifierParticles.colorOverLifetime;
+        sprayColor.enabled = true;
+        var fade = new Gradient();
+        fade.SetKeys(
+            new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+            new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 0.75f), new GradientAlphaKey(0f, 1f) });
+        sprayColor.color = fade;
+        var sprayRenderer = purifierParticles.GetComponent<ParticleSystemRenderer>();
+        if (sprayRenderer != null)
+        {
+            sprayRenderer.enabled = true;
+            sprayRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            sprayRenderer.renderMode = ParticleSystemRenderMode.Stretch;
+            sprayRenderer.velocityScale = 0.015f;
+            sprayRenderer.lengthScale = 2f;
+        }
+        var sprayShape = purifierParticles.shape;
+        sprayShape.enabled = true;
+        sprayShape.shapeType = ParticleSystemShapeType.Cone;
+        sprayShape.position = Vector3.zero;
+        sprayShape.rotation = Vector3.zero;
+        sprayShape.scale = Vector3.one;
+        sprayShape.angle = 1.2f;
+        sprayShape.radius = 0.035f;
+        var sprayEmission = purifierParticles.emission;
+        sprayEmission.rateOverTime = 320f;
+        var collision = purifierParticles.collision;
+        collision.enabled = true;
+        collision.type = ParticleSystemCollisionType.World;
+        collision.mode = ParticleSystemCollisionMode.Collision3D;
+        collision.collidesWith = purifiableLayerMask;
+        collision.lifetimeLoss = 1f;
     }
 
     private void ValidateReferences()
@@ -346,7 +395,7 @@ public class PurifierEmitter : MonoBehaviour
         if (_mainCamera == null)
             return;
 
-        bool pistolIdleActive = IsPistolIdleActive();
+        bool pistolIdleActive = IsInFirstPerson || IsPistolIdleActive();
         bool justBecameVisible = pistolIdleActive && !IsWeaponVisible;
 
         if (!pistolIdleActive && !IsPurifying)
@@ -365,6 +414,7 @@ public class PurifierEmitter : MonoBehaviour
         else
         {
             SetWeaponVisible(false);
+            return;
         }
 
         if (!IsPurifying)
@@ -374,8 +424,11 @@ public class PurifierEmitter : MonoBehaviour
         if (activeNozzle == null) return;
 
         Vector3 sprayDirection = CalculateSafeSprayDirection(activeNozzle.position, aimPoint);
-        AlignParticlesToTarget(activeNozzle.position, sprayDirection);
+        _sprayDistance = purifyRange;
         ApplyPurificationBeam(activeNozzle.position, sprayDirection);
+        AlignParticlesToTarget(activeNozzle.position, sprayDirection);
+        if (purifierParticles != null && !purifierParticles.isPlaying)
+            purifierParticles.Play(true);
     }
 
     private bool IsPistolIdleActive()
@@ -427,16 +480,20 @@ public class PurifierEmitter : MonoBehaviour
         {
             // Modo FPS: usa a rotação limpa da câmera + offset base do .fbx (sem distorção por gimbal lock)
             weaponModel.position = _mainCamera.transform.TransformPoint(fpsWeaponOffset);
-            weaponModel.rotation = _mainCamera.transform.rotation * baseRotationOffset;
+            weaponModel.rotation = Quaternion.LookRotation(
+                CalculateSafeSprayDirection(weaponModel.position, aimPoint), _mainCamera.transform.up) * baseRotationOffset;
             return;
         }
 
         // Modo TPS — Ancoragem pelo osso da mão direita (opcional)
         if (tpsAnchorMode == TpsWeaponAnchorMode.SeguirMaoDireitaAnimator && _rightHandBone != null)
         {
-            weaponModel.position = _rightHandBone.position + transform.rotation * tpsHandOffset;
-            Quaternion targetRot = transform.rotation * baseRotationOffset;
+            Quaternion targetRot = Quaternion.LookRotation(
+                CalculateSafeSprayDirection(_rightHandBone.position, aimPoint), Vector3.up) * baseRotationOffset;
             AplicarRotacaoSuaveOuInstantanea(targetRot, snapImmediately);
+            // Gira ao redor da empunhadura, preservando o contato com a mão.
+            Vector3 gripOffset = Quaternion.Inverse(baseRotationOffset) * tpsHandOffset;
+            weaponModel.position = _rightHandBone.position + weaponModel.rotation * gripOffset;
             return;
         }
 
@@ -555,7 +612,7 @@ public class PurifierEmitter : MonoBehaviour
                 if (nozzle != null)
                     purifierParticles.transform.position = nozzle.position;
 
-                purifierParticles.Play(true);
+                // LateUpdate inicia a emissão depois de posicionar arma e bico.
             }
             else
             {
@@ -599,6 +656,8 @@ public class PurifierEmitter : MonoBehaviour
         purifierParticles.transform.position = nozzlePosition;
         purifierParticles.transform.rotation =
             Quaternion.LookRotation(sprayDirection, Vector3.up) * Quaternion.Euler(vfxRotationOffset);
+        var main = purifierParticles.main;
+        main.startLifetime = Mathf.Max(0.01f, _sprayDistance / SpraySpeed);
     }
 
     private void ApplyPurificationBeam(Vector3 origin, Vector3 direction)
@@ -625,31 +684,44 @@ public class PurifierEmitter : MonoBehaviour
             _beamHits[j + 1] = chave;
         }
 
+        // acha o primeiro solido (chao, arvore). mancha fica deitada no chao,
+        // entao conta mesmo se o solido for pego antes, por isso a tolerancia
+        int solidIndex = -1;
+        for (int i = 0; i < hitCount; i++)
+        {
+            Collider c = _beamHits[i].collider;
+            if (c == null || c.isTrigger || c.transform.root == transform.root) continue;
+            solidIndex = i;
+            break;
+        }
+        float solidDistance = solidIndex >= 0 ? _beamHits[solidIndex].distance : float.PositiveInfinity;
+        const float groundTolerance = 1.5f;
+
         for (int i = 0; i < hitCount; i++)
         {
             RaycastHit hit = _beamHits[i];
             Collider col = hit.collider;
-            if (col == null) continue;
-
-            if (col.transform.root == transform.root)
-                continue;
+            if (col == null || col.transform.root == transform.root) continue;
+            if (hit.distance > solidDistance + groundTolerance) break;
 
             IPurifiable purifiable = col.GetComponentInParent<IPurifiable>();
-            if (purifiable != null && !purifiable.IsPurified)
-            {
-                Vector3 hitPoint = hit.point != Vector3.zero ? hit.point : col.bounds.center;
-                Vector3 hitNormal = hit.normal != Vector3.zero ? hit.normal : -direction;
+            if (purifiable == null || purifiable.IsPurified) continue;
 
-                UpdateImpactEffect(true, hitPoint, hitNormal);
-                purifiable.Purify(purifyRatePerSecond * Time.deltaTime, hitPoint);
-                OnPurifyingTarget?.Invoke(purifiable, hitPoint);
-                return;
-            }
+            Vector3 hitPoint = hit.point != Vector3.zero ? hit.point : col.bounds.center;
+            Vector3 hitNormal = hit.normal != Vector3.zero ? hit.normal : -direction;
+            _sprayDistance = Vector3.Distance(origin, hitPoint);
 
-            if (col.isTrigger)
-                continue;
+            UpdateImpactEffect(true, hitPoint, hitNormal);
+            purifiable.Purify(purifyRatePerSecond * Time.deltaTime, hitPoint);
+            OnPurifyingTarget?.Invoke(purifiable, hitPoint);
+            return;
+        }
 
-            UpdateImpactEffect(true, hit.point, hit.normal);
+        if (solidIndex >= 0)
+        {
+            RaycastHit solid = _beamHits[solidIndex];
+            _sprayDistance = Vector3.Distance(origin, solid.point);
+            UpdateImpactEffect(true, solid.point, solid.normal);
             return;
         }
 
