@@ -3,7 +3,12 @@ guid: 3f27a5e8781e4304f80bd33bd8a74fd4
 ModelImporter:
   serializedVersion: 24600
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Bark_DeadTree
+    second: {fileID: 2100000, guid: 9f451221a1054a438389177df6905036, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0
